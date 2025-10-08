@@ -125,6 +125,28 @@ pub fn process_liquidate(ctx: Context<Liquidate>) -> anchor_lang::Result<()> {
             total_borrowed = (usdc_price.price as u64) * new_usdc;
         }
     }
+// health factor checks if the account is undercollateralized (meaning the value of collateral does not equate the borrowed amount anymore)
+    let health_factor = ((total_collateral as f64 * collateral_bank.liquidation_threshold as f64) / total_borrowed as f64) as f64;
+
+    if health_factor >= 1.0 {
+        return Err(ErrorCode::NotUndercollateralized.into());
+    }
+
+// the liquidator is not the borrower, its a third party who resolves undercollateralized conditions and is paid in rewards ie liquidation bonus.
+
+    let transfer_to_bank = TransferChecked {
+        from: ctx.accounts.liquidator_borrowed_token_account.to_account_info(),
+        to: ctx.accounts.borrowed_bank_token_account.to_account_info(),
+        authority: ctx.accounts.liquidator.to_account_info(),
+        mint: ctx.accounts.borrowed_mint.to_account_info(),
+    };
+
+    let cpi_program = ctx.accounts.token_program.to_account_info();
+    let cpi_context = CpiContext::new(cpi_program, transfer_to_bank);
+    
+   let decimals = ctx.accounts.borrowed_mint.decimals;
+
+
 
     Ok(())
 }
